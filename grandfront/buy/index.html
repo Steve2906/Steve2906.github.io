@@ -55,6 +55,21 @@
       cursor: pointer;
     }
     button:disabled { opacity: 0.6; cursor: default; }
+    button.payment-opening { opacity: 1; cursor: progress; }
+    .payment-opening::before {
+      content: ""; display: inline-block; vertical-align: -2px;
+      width: 14px; height: 14px; margin-right: 8px; border-radius: 50%;
+      border: 2px solid rgba(26, 22, 18, 0.3); border-top-color: currentColor;
+      animation: payment-spin 0.9s linear infinite;
+    }
+    @keyframes payment-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .payment-opening::before { animation: none; }
+    }
+    .visually-hidden {
+      position: absolute; width: 1px; height: 1px; padding: 0;
+      overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
     #lavaForm { margin: 18px 0; }
     #lavaForm label { display: block; margin-top: 10px; }
     #lavaForm input, #lavaForm select {
@@ -119,6 +134,7 @@
       <p class="muted">Оплата картой на сайте ЮMoney. Сразу после оплаты
         откроется страница с кодом разблокировки.</p>
       <p class="error" id="error"></p>
+      <span class="visually-hidden" id="paymentStatus" role="status"></span>
 
       <p class="muted" style="margin-top: 14px">Как активировать код в игре:</p>
       <ol class="muted">
@@ -207,6 +223,8 @@
   var lavaError = document.getElementById('lavaError');
   var lavaEmail = document.getElementById('lavaEmail');
   var lavaCurrency = document.getElementById('lavaCurrency');
+  var paymentStatus = document.getElementById('paymentStatus');
+  var activePayment = null;
   var LAVA_START =
     'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/lava-payment/start';
   var english = new URLSearchParams(location.search).get('lang') === 'en' ||
@@ -273,9 +291,33 @@
   var wanted = new URLSearchParams(location.search).get('pack');
   show(PACKS.filter(function (p) { return p.id === wanted; })[0] || PACKS[0]);
 
-  button.addEventListener('click', function () {
-    button.disabled = true;
+  var checkoutControls = [button, lavaButton, lavaSbp, lavaEmail, lavaCurrency]
+    .concat(Array.from(picker.querySelectorAll('button')));
+
+  function beginCheckout(selected) {
+    if (activePayment) return false;
+    var message = lavaText('Открываем оплату…', 'Opening checkout…');
+    activePayment = { button: selected, label: selected.textContent };
+    checkoutControls.forEach(function (control) { control.disabled = true; });
+    selected.classList.add('payment-opening');
+    selected.textContent = message;
+    paymentStatus.textContent = message;
     error.textContent = '';
+    lavaError.textContent = '';
+    return true;
+  }
+
+  function finishCheckout() {
+    if (!activePayment) return;
+    activePayment.button.classList.remove('payment-opening');
+    activePayment.button.textContent = activePayment.label;
+    activePayment = null;
+    paymentStatus.textContent = '';
+    checkoutControls.forEach(function (control) { control.disabled = false; });
+  }
+
+  button.addEventListener('click', function () {
+    if (!beginCheckout(button)) return;
     fetch(PAY_START, {
       method: 'POST',
       headers: {
@@ -291,13 +333,13 @@
           location.href = body.payUrl;
           return;
         }
-        button.disabled = false;
+        finishCheckout();
         error.textContent = body && body.error === 'not_for_sale'
           ? 'Дополнение сейчас не продаётся.'
           : 'Не удалось создать заказ. Попробуйте ещё раз.';
       })
       .catch(function () {
-        button.disabled = false;
+        finishCheckout();
         error.textContent =
           'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
       });
@@ -305,18 +347,15 @@
 
   lavaForm.addEventListener('submit', async function (event) {
     event.preventDefault();
-    if (lavaButton.disabled) return;
-    var paymentMethod = event.submitter === lavaSbp && !lavaSbp.hidden ? 'sbp' : 'card';
-    lavaSbp.disabled = true;
-    lavaButton.disabled = true;
-    lavaError.textContent = '';
+    var selected = event.submitter === lavaSbp && !lavaSbp.hidden ? lavaSbp : lavaButton;
+    if (!beginCheckout(selected)) return;
     try {
       var response = await fetch(LAVA_START, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           packId: pack.id, email: lavaEmail.value.trim(),
-          currency: lavaCurrency.value, paymentMethod: paymentMethod,
+          currency: lavaCurrency.value, paymentMethod: selected.value,
           locale: english ? 'en' : 'ru'
         })
       });
@@ -334,13 +373,11 @@
       lavaError.textContent = lavaText('Не удалось подключиться к серверу. Попробуйте ещё раз.',
                                       'Could not reach the server. Try again.');
     }
-    lavaSbp.disabled = false;
-    lavaButton.disabled = false;
+    finishCheckout();
   });
   window.addEventListener('pageshow', function (event) {
     if (event.persisted) {
-      lavaSbp.disabled = false;
-      lavaButton.disabled = false;
+      finishCheckout();
       updateLavaCurrency();
     }
   });
