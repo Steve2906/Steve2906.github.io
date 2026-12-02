@@ -55,6 +55,15 @@
       cursor: pointer;
     }
     button:disabled { opacity: 0.6; cursor: default; }
+    #lavaForm { margin: 18px 0; }
+    #lavaForm label { display: block; margin-top: 10px; }
+    #lavaForm input, #lavaForm select {
+      display: block; box-sizing: border-box; max-width: 100%; margin-top: 4px;
+      padding: 8px; border: 1px solid var(--line); border-radius: 6px;
+      color: inherit; background: var(--bg); font: inherit;
+    }
+    #lavaEmail { width: 100%; }
+    #lavaBuy { margin-top: 12px; }
     .error { color: var(--bad); font-size: 14px; min-height: 1em; margin: 6px 0 0; }
     ol { padding-left: 20px; margin: 8px 0 0; line-height: 1.55; }
     footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 16px; }
@@ -96,6 +105,20 @@
       <p class="muted">Оплата картой на сайте ЮMoney. Сразу после оплаты
         откроется страница с кодом разблокировки.</p>
       <p class="error" id="error"></p>
+
+      <form id="lavaForm">
+        <label for="lavaEmail" id="lavaEmailLabel">Электронная почта для оплаты</label>
+        <input id="lavaEmail" type="email" autocomplete="email" maxlength="254" required>
+        <label for="lavaCurrency" id="lavaCurrencyLabel">Валюта оплаты</label>
+        <select id="lavaCurrency">
+          <option value="RUB">RUB</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+        </select>
+        <button id="lavaBuy" type="submit">Оплатить через Lava.top</button>
+        <p class="muted" id="lavaHint">Цена будет указана на странице оплаты Lava.top.</p>
+        <p class="error" id="lavaError" role="status"></p>
+      </form>
 
       <p class="muted" style="margin-top: 14px">Как активировать код в игре:</p>
       <ol class="muted">
@@ -178,6 +201,23 @@
 
   var button = document.getElementById('buy');
   var error = document.getElementById('error');
+  var lavaForm = document.getElementById('lavaForm');
+  var lavaButton = document.getElementById('lavaBuy');
+  var lavaError = document.getElementById('lavaError');
+  var lavaEmail = document.getElementById('lavaEmail');
+  var lavaCurrency = document.getElementById('lavaCurrency');
+  var LAVA_START =
+    'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/lava-payment/start';
+  var english = new URLSearchParams(location.search).get('lang') === 'en' ||
+    (new URLSearchParams(location.search).get('lang') !== 'ru' &&
+      /^en\b/i.test(navigator.language));
+  function lavaText(ru, en) { return english ? en : ru; }
+  if (english) {
+    document.getElementById('lavaEmailLabel').textContent = 'Email for checkout';
+    document.getElementById('lavaCurrencyLabel').textContent = 'Payment currency';
+    document.getElementById('lavaHint').textContent = 'Lava.top will show the price at checkout.';
+    lavaButton.textContent = 'Pay with Lava.top';
+  }
 
   function show(p) {
     pack = p;
@@ -192,7 +232,10 @@
     for (var i = 0; i < cards.length; i++) {
       cards[i].setAttribute('aria-checked', cards[i].dataset.id === p.id);
     }
-    try { history.replaceState(null, '', '?pack=' + p.id); } catch (e) {}
+    lavaError.textContent = '';
+    var params = new URLSearchParams(location.search);
+    params.set('pack', p.id);
+    try { history.replaceState(null, '', '?' + params); } catch (e) {}
   }
 
   // Карточки выбора; ?pack=uk_africa в ссылке выбирает дополнение сразу.
@@ -249,6 +292,40 @@
         error.textContent =
           'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
       });
+  });
+
+  lavaForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    if (lavaButton.disabled) return;
+    lavaButton.disabled = true;
+    lavaError.textContent = '';
+    try {
+      var response = await fetch(LAVA_START, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          packId: pack.id, email: lavaEmail.value.trim(),
+          currency: lavaCurrency.value, locale: english ? 'en' : 'ru'
+        })
+      });
+      var body = await response.json();
+      if (body.ok && body.payUrl) {
+        location.href = body.payUrl;
+        return;
+      }
+      lavaError.textContent = body.error === 'currency_unavailable'
+        ? lavaText('Эта валюта недоступна для дополнения. Выберите другую валюту.',
+                   'This currency is unavailable for this DLC. Choose another currency.')
+        : lavaText('Не удалось создать заказ Lava.top. Попробуйте ещё раз.',
+                   'Could not create the Lava.top order. Try again.');
+    } catch (e) {
+      lavaError.textContent = lavaText('Не удалось подключиться к серверу. Попробуйте ещё раз.',
+                                      'Could not reach the server. Try again.');
+    }
+    lavaButton.disabled = false;
+  });
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) lavaButton.disabled = false;
   });
 </script>
 </body>

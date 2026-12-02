@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+  <meta name="referrer" content="no-referrer">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
@@ -159,7 +160,12 @@
   var STATUS_URL =
     'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/order_status';
 
-  var orderId = new URLSearchParams(location.search).get('o') || '';
+  var params = new URLSearchParams(location.search);
+  var isLava = params.get('provider') === 'lava';
+  if (isLava) {
+    STATUS_URL = 'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/lava-payment/status';
+  }
+  var orderId = params.get('o') || '';
   var attempt = 0;
   var timer = null;
 
@@ -210,6 +216,12 @@
         }
         if (body.status === 'paid' && body.code) {
           showCode(body.code);
+          return;
+        }
+        if (isLava && body.status === 'failed') {
+          fail(params.get('lang') === 'en'
+            ? 'Lava.top reported that the payment failed.'
+            : 'Lava.top сообщил, что оплата не прошла.');
           return;
         }
         if (body.status === 'underpaid') {
