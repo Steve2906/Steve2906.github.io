@@ -63,7 +63,6 @@
       color: inherit; background: var(--bg); font: inherit;
     }
     #lavaEmail { width: 100%; }
-    #lavaBuy { margin-top: 12px; }
     .error { color: var(--bad); font-size: 14px; min-height: 1em; margin: 6px 0 0; }
     ol { padding-left: 20px; margin: 8px 0 0; line-height: 1.55; }
     footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 16px; }
@@ -110,7 +109,8 @@
           <option value="USD">USD</option>
           <option value="EUR">EUR</option>
         </select>
-        <button id="lavaBuy" type="submit">Оплатить через Lava.top</button>
+        <button id="lavaSbp" type="submit" value="sbp">Оплатить через СБП</button>
+        <button id="lavaBuy" type="submit" value="card">Оплатить картой</button>
         <p class="muted" id="lavaHint">Цена будет указана на странице оплаты Lava.top.</p>
         <p class="error" id="lavaError" role="status"></p>
       </form>
@@ -202,6 +202,7 @@
   var button = document.getElementById('buy');
   var error = document.getElementById('error');
   var lavaForm = document.getElementById('lavaForm');
+  var lavaSbp = document.getElementById('lavaSbp');
   var lavaButton = document.getElementById('lavaBuy');
   var lavaError = document.getElementById('lavaError');
   var lavaEmail = document.getElementById('lavaEmail');
@@ -216,8 +217,16 @@
     document.getElementById('lavaEmailLabel').textContent = 'Email for checkout';
     document.getElementById('lavaCurrencyLabel').textContent = 'Payment currency';
     document.getElementById('lavaHint').textContent = 'Lava.top will show the price at checkout.';
-    lavaButton.textContent = 'Pay with Lava.top';
+    lavaSbp.textContent = 'Pay via SBP';
+    lavaButton.textContent = 'Pay by card';
   }
+
+  function updateLavaCurrency() {
+    lavaSbp.hidden = lavaCurrency.value !== 'RUB';
+    lavaError.textContent = '';
+  }
+  lavaCurrency.addEventListener('change', updateLavaCurrency);
+  updateLavaCurrency();
 
   function show(p) {
     pack = p;
@@ -297,6 +306,8 @@
   lavaForm.addEventListener('submit', async function (event) {
     event.preventDefault();
     if (lavaButton.disabled) return;
+    var paymentMethod = event.submitter === lavaSbp && !lavaSbp.hidden ? 'sbp' : 'card';
+    lavaSbp.disabled = true;
     lavaButton.disabled = true;
     lavaError.textContent = '';
     try {
@@ -305,7 +316,8 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           packId: pack.id, email: lavaEmail.value.trim(),
-          currency: lavaCurrency.value, locale: english ? 'en' : 'ru'
+          currency: lavaCurrency.value, paymentMethod: paymentMethod,
+          locale: english ? 'en' : 'ru'
         })
       });
       var body = await response.json();
@@ -322,10 +334,15 @@
       lavaError.textContent = lavaText('Не удалось подключиться к серверу. Попробуйте ещё раз.',
                                       'Could not reach the server. Try again.');
     }
+    lavaSbp.disabled = false;
     lavaButton.disabled = false;
   });
   window.addEventListener('pageshow', function (event) {
-    if (event.persisted) lavaButton.disabled = false;
+    if (event.persisted) {
+      lavaSbp.disabled = false;
+      lavaButton.disabled = false;
+      updateLavaCurrency();
+    }
   });
 </script>
 </body>
