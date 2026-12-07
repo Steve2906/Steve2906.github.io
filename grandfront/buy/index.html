@@ -194,7 +194,7 @@
     "title": "СССР 1941",
     "subtitle": "28 миссий · Три дополнения",
     "about": "Барбаросса, 1941 · Юг и Ленинград 1941. Три дополнения и три отдельных кода разблокировки.",
-    "price": 10,
+    "price": null,
     "image": "su_1941.webp",
     "bundle": true,
     "en": {
@@ -393,6 +393,17 @@
   lavaCurrency.addEventListener('change', updateLavaCurrency);
   updateLavaCurrency();
 
+  function priceLabel(product) {
+    return product.price > 0
+      ? product.price + ' ₽'
+      : lavaText('Цена уточняется', 'Price unavailable');
+  }
+
+  function updateYooMoneyPrice() {
+    button.textContent = lavaText('ЮMoney', 'YooMoney') + ' · ' + priceLabel(pack);
+    button.disabled = activePayment !== null || !(pack.price > 0);
+  }
+
   function show(p) {
     pack = p;
     showLavaRecovery();
@@ -406,7 +417,7 @@
     document.getElementById('yoomoneyHint').textContent = p.bundle
       ? lavaText('После оплаты на сайте ЮMoney откроется страница с тремя кодами.', 'After paying with YooMoney, the confirmation page shows three unlock codes.')
       : lavaText('После оплаты на сайте ЮMoney откроется страница с кодом разблокировки.', 'After paying with YooMoney, the confirmation page shows your unlock code.');
-    button.textContent = lavaText('ЮMoney', 'YooMoney') + ' · ' + p.price + ' ₽';
+    updateYooMoneyPrice();
     error.textContent = '';
     var cards = document.querySelectorAll('.pack');
     for (var i = 0; i < cards.length; i++) {
@@ -431,7 +442,7 @@
     var label = document.createElement('span');
     label.textContent = p.title;
     var price = document.createElement('small');
-    price.textContent = p.subtitle.split(' · ')[0] + ' · ' + p.price + ' ₽';
+    price.textContent = p.subtitle.split(' · ')[0] + ' · ' + priceLabel(p);
     label.appendChild(price);
     b.appendChild(img);
     b.appendChild(label);
@@ -444,7 +455,7 @@
     (p.bundle ? document.getElementById('bundlePicker') : picker).appendChild(b);
   });
   var wanted = new URLSearchParams(location.search).get('pack');
-  show(PACKS.filter(function (p) { return p.id === wanted; })[0] || PACKS[0]);
+  var initialProduct = PACKS.find(function (p) { return p.id === wanted; }) || PACKS[0];
 
   var checkoutControls = [button, lavaButton, lavaSbp, lavaEmail, lavaCurrency]
     .concat(Array.from(document.querySelectorAll('.catalog button')));
@@ -469,10 +480,25 @@
     activePayment = null;
     paymentStatus.textContent = '';
     checkoutControls.forEach(function (control) { control.disabled = false; });
+    updateYooMoneyPrice();
   }
 
+  show(initialProduct);
+  var bundle = PACKS.find(function (product) { return product.bundle; });
+  fetch('https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/dlc-bundle/price?bundle=' +
+    encodeURIComponent(bundle.id), { cache: 'no-store' })
+    .then(function (response) { return response.ok ? response.json() : null; })
+    .then(function (offer) {
+      if (!offer || !offer.ok || !Number.isFinite(offer.priceRub) || offer.priceRub <= 0) return;
+      bundle.price = offer.priceRub;
+      document.querySelector('.bundle small').textContent =
+        bundle.subtitle.split(' · ')[0] + ' · ' + priceLabel(bundle);
+      if (pack === bundle) updateYooMoneyPrice();
+    })
+    .catch(function () {});
+
   button.addEventListener('click', function () {
-    if (!beginCheckout(button)) return;
+    if (!(pack.price > 0) || !beginCheckout(button)) return;
     fetch(PAY_START, {
       method: 'POST',
       headers: {
