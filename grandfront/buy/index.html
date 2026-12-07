@@ -103,11 +103,37 @@
     .pack[aria-checked="true"] img { opacity: 1; }
     .pack:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
     a { color: var(--gold); }
+    body { display: block; background: radial-gradient(ellipse at 38% 0%, #33271f, var(--bg) 62%); }
+    main { max-width: 1180px; margin: auto; }
+    .store-header { padding: 18px 0 24px; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+    .store-header p { color: var(--gold); text-transform: uppercase; letter-spacing: .24em; font-size: 13px; margin-bottom: 6px; }
+    .store-header h1 { color: var(--text); font-size: clamp(30px, 5vw, 48px); text-transform: none; letter-spacing: 0; margin: 0; }
+    .store-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 26px; align-items: start; }
+    .catalog h2 { font-size: 19px; margin: 0 0 12px; }
+    .catalog .separate { margin-top: 26px; }
+    .packs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .pack { width: 100%; }
+    .pack small { color: #d7bc7a; }
+    .bundle { position: relative; isolation: isolate; min-height: 170px; overflow: hidden; border-style: dashed; }
+    .bundle img { position: absolute; inset: 0; height: 100%; z-index: -2; }
+    .bundle::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #171210f5, #17121055); z-index: -1; }
+    .bundle span { font-size: 30px; padding: 24px; font-weight: bold; }
+    .bundle small { font-size: 15px; margin-top: 9px; }
+    .hero { max-height: 190px; }
+    @media (max-width: 800px) { .store-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 460px) { .packs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
 </head>
 <body>
 <main>
-  <div class="packs" role="radiogroup" aria-label="Дополнение" id="packs"></div>
+  <header class="store-header"><p>Grand Front</p><h1>Дополнения</h1></header>
+  <div class="store-grid">
+    <section class="catalog" role="radiogroup" aria-label="Товар">
+      <h2>Пакет</h2>
+      <div id="bundlePicker"></div>
+      <h2 class="separate">Отдельные дополнения</h2>
+      <div class="packs" id="packs"></div>
+    </section>
   <div class="panel">
     <img class="hero" id="hero" src="su_1941.webp" alt="">
     <div class="body">
@@ -129,23 +155,23 @@
         <p class="muted" id="lavaHint">Цена будет указана на странице оплаты Lava.top.</p>
         <p class="error" id="lavaError" role="status"></p>
       </form>
+      <p><a id="lavaCheckoutLink" target="_blank" rel="noopener noreferrer" hidden></a></p>
+      <p><a id="lavaRecoveryLink" rel="noreferrer" hidden></a></p>
 
+      <div id="yoomoneyBlock" hidden>
       <button id="buy"></button>
-      <p class="muted">Оплата картой на сайте ЮMoney. Сразу после оплаты
-        откроется страница с кодом разблокировки.</p>
+      <p class="muted" id="yoomoneyHint"></p>
       <p class="error" id="error"></p>
+      </div>
       <span class="visually-hidden" id="paymentStatus" role="status"></span>
 
-      <p class="muted" style="margin-top: 14px">Как активировать код в игре:</p>
-      <ol class="muted">
-        <li>откройте «Кампании» и выберите «<span id="howto"></span>»;</li>
-        <li>в разделе «Код разблокировки» введите код и нажмите
-          «Активировать».</li>
-      </ol>
-      <p class="muted" style="margin-top: 10px">Код подходит для версии из
+      <p class="muted" id="activationTitle" style="margin-top: 14px">Как активировать код в игре:</p>
+      <p class="muted" id="howto"></p>
+      <p class="muted" id="compatibility" style="margin-top: 10px">Код подходит для версии из
         Google Play и RuStore и открывает дополнение на нескольких
         устройствах.</p>
     </div>
+  </div>
   </div>
   <footer>
     Проблема с оплатой? Напишите в
@@ -161,43 +187,114 @@
     'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/pay_start';
   var KEY = 'sb_publishable__lgEzQVWzGhaE55Hvvb53w_6rVmwzkn';
 
-  // Что продаётся. Цена к оплате приходит с сервера (dlc_products.price_rub);
-  // здесь она только на кнопке и должна совпадать с dlc_catalog.json.
+  // Prices shown on the storefront. Checkout gets its amount from the server.
   var PACKS = [
-    {
-      id: 'su_1941',
-      title: 'Барбаросса',
-      subtitle: '1941 · Приграничные сражения и Смоленск',
-      about: 'Лето 1941 года за Красную армию: от первого дня войны на ' +
-        'границе до первой победы под Ельней. Контрудары механизированных ' +
-        'корпусов под Гродно, Расейняем и Дубно, оборона Прута и Днепра, ' +
-        'Смоленское сражение и рождение советской гвардии.',
-      price: 170,
-      image: 'su_1941.webp'
-    },
-    {
-      id: 'su_leningrad',
-      title: 'Ленинград 1941',
-      subtitle: '1941 · Северо-Запад и Заполярье',
-      about: 'Северо-Запад в 1941 году за Красную армию: Западная Лица и ' +
-        'Ханко, Карельский перешеек и Свирь, бои у стен Таллина, ' +
-        'Пулковские высоты, Ораниенбаумский плацдарм и Невский пятачок. ' +
-        'А в декабре — Тихвин, первая крупная победа под Ленинградом.',
-      price: 150,
-      image: 'su_leningrad.webp'
-    },
-    {
-      id: 'uk_africa',
-      title: 'Компас и Тобрук',
-      subtitle: '1940–1941 · От Сиди-Баррани до осады Тобрука',
-      about: 'Первая пустынная кампания за Великобританию: операция ' +
-        '«Компас», в которой две дивизии О’Коннора разгромили 10-ю ' +
-        'итальянскую армию, штурмы Бардии и Тобрука, рывок к Беда-Фомму, ' +
-        'а затем оборона Тобрука от Роммеля.',
-      price: 100,
-      image: 'uk_africa.webp'
+  {
+    "id": "bundle_su_1941",
+    "title": "СССР 1941",
+    "subtitle": "28 миссий · Три дополнения",
+    "about": "Барбаросса, 1941 · Юг и Ленинград 1941. Три дополнения и три отдельных кода разблокировки.",
+    "price": 10,
+    "image": "su_1941.webp",
+    "bundle": true,
+    "en": {
+      "title": "USSR 1941",
+      "subtitle": "28 missions · Three expansions",
+      "about": "Barbarossa, Southern Front: 1941 and Leningrad 1941. Three expansions with a separate unlock code for each."
     }
-  ];
+  },
+  {
+    "id": "su_1941",
+    "title": "Барбаросса",
+    "subtitle": "1941 · Приграничные сражения и Смоленск",
+    "about": "Лето 1941 года за Красную армию: от первого дня войны на границе до первой победы под Ельней. Контрудары механизированных корпусов под Гродно, Расейняем и Дубно, оборона Прута и Днепра, Смоленское сражение и рождение советской гвардии.",
+    "price": 170,
+    "image": "su_1941.webp",
+    "en": {
+      "title": "Barbarossa",
+      "subtitle": "1941 · Border battles and Smolensk",
+      "about": "Lead the Red Army from the opening battles to Yelnya. Fight at Grodno, Raseiniai, Dubno and Smolensk, and defend the Prut and Dnieper lines."
+    }
+  },
+  {
+    "id": "su_1941_south",
+    "title": "1941 · Юг",
+    "subtitle": "Одесса, Киев, Крым и Иран",
+    "about": "Оборона Одессы и Киева, бои за Крым и Ростов, высадка в Феодосии и Иранская операция на южном стратегическом направлении СССР в 1941 году.",
+    "price": 125,
+    "image": "su_1941_south.jpg",
+    "en": {
+      "title": "Southern Front: 1941",
+      "subtitle": "Odessa, Kyiv, Crimea and Iran",
+      "about": "Defend Odessa, break out of the Kyiv pocket, fight in Crimea, retake Rostov, land at Feodosia and advance into Iran."
+    }
+  },
+  {
+    "id": "su_leningrad",
+    "title": "Ленинград 1941",
+    "subtitle": "1941 · Северо-Запад и Заполярье",
+    "about": "Северо-Запад в 1941 году: Западная Лица и Ханко, Карельский перешеек и Свирь, бои у стен Таллина, Пулковские высоты, Ораниенбаумский плацдарм и Невский пятачок. А в декабре — Тихвин, первая крупная победа под Ленинградом.",
+    "price": 150,
+    "image": "su_leningrad.webp",
+    "en": {
+      "title": "Leningrad 1941",
+      "subtitle": "1941 · Northwest and the Arctic",
+      "about": "Defend the Arctic coast, Hanko, the Karelian Isthmus and the approaches to Leningrad. Fight for the Oranienbaum bridgehead and launch the Tikhvin offensive."
+    }
+  },
+  {
+    "id": "su_1941_moscow",
+    "title": "Битва за Москву",
+    "subtitle": "1941 · Октябрь — январь",
+    "about": "Операция «Тайфун» и контрнаступление под Москвой: засады Катукова у Мценска, Можайская линия и Бородино, оборона Тулы и Калинина, панфиловцы под Волоколамском, а затем декабрьский удар, отбросивший вермахт от столицы.",
+    "price": 140,
+    "image": "su_1941_moscow.jpg",
+    "en": {
+      "title": "Battle of Moscow",
+      "subtitle": "October 1941 – January 1942",
+      "about": "Ambush German tanks at Mtsensk, defend the Mozhaisk Line, Tula, Kalinin and the Volokolamsk Highway, then launch the December counteroffensive."
+    }
+  },
+  {
+    "id": "uk_1940",
+    "title": "Франция и Британия",
+    "subtitle": "1940 · Аррас и Дюнкерк",
+    "about": "Две операции мая 1940 года за Великобританию: короткий танковый контрудар Frankforce у Арраса во фланг панцер-коридора Роммеля и оборона дюнкеркского периметра в операции «Динамо», пока флот вывозит BEF и союзников в Англию.",
+    "price": 90,
+    "image": "uk_1940.webp",
+    "en": {
+      "title": "France and Britain",
+      "subtitle": "1940 · Arras and Dunkirk",
+      "about": "Counterattack at Arras and defend the Dunkirk perimeter while the fleet evacuates British and Allied troops."
+    }
+  },
+  {
+    "id": "uk_africa",
+    "title": "Компас и Тобрук",
+    "subtitle": "1940–1941 · От Сиди-Баррани до осады Тобрука",
+    "about": "Первая пустынная кампания за Великобританию: операция «Компас», в которой две дивизии О'Коннора разгромили 10-ю итальянскую армию, штурмы Бардии и Тобрука, рывок к Беда-Фомму, а затем оборона Тобрука от Роммеля.",
+    "price": 100,
+    "image": "uk_africa.webp",
+    "en": {
+      "title": "Compass and Tobruk",
+      "subtitle": "1940–1941 · From Sidi Barrani to the Siege of Tobruk",
+      "about": "Lead Operation Compass, storm Bardia and Tobruk, advance to Beda Fomm and defend Tobruk against Rommel."
+    }
+  },
+  {
+    "id": "uk_africa_crusader",
+    "title": "Крестоносец",
+    "subtitle": "1941–1942 · Деблокада Тобрука",
+    "about": "Операция «Крестоносец»: танковое сражение у Сиди-Резега, прорыв гарнизона Тобрука навстречу новозеландцам, преследование до Эль-Агейлы и ответный удар Роммеля в январе 1942 года.",
+    "price": 80,
+    "image": "uk_africa_crusader.jpg",
+    "en": {
+      "title": "Operation Crusader",
+      "subtitle": "1941–1942 · Relief of Tobruk",
+      "about": "Fight at Sidi Rezegh, lift the siege of Tobruk, advance at Gazala and face Rommel’s counterattack at Msus."
+    }
+  }
+];
   var pack = PACKS[0];
 
   // Заказы привязаны к «устройству»: у браузера это случайный id, чтобы
@@ -227,11 +324,61 @@
   var activePayment = null;
   var LAVA_START =
     'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/lava-payment/start';
-  var english = new URLSearchParams(location.search).get('lang') === 'en' ||
-    (new URLSearchParams(location.search).get('lang') !== 'ru' &&
-      /^en\b/i.test(navigator.language));
+  var languageParam = new URLSearchParams(location.search).get('lang');
+  var savedLanguage;
+  try { savedLanguage = sessionStorage.getItem('gf_web_language'); } catch (_) {}
+  var english = (languageParam || savedLanguage ||
+    (/^(ru|uk|be|kk|uz|tg|hy|az)\b/i.test(navigator.language) ? 'ru' : 'en')) === 'en';
+  document.documentElement.lang = english ? 'en' : 'ru';
+  try { sessionStorage.setItem('gf_web_language', english ? 'en' : 'ru'); } catch (_) {}
+  function setText(selector, text) {
+    document.querySelector(selector).textContent = text;
+  }
   function lavaText(ru, en) { return english ? en : ru; }
+  var lavaCheckoutLink = document.getElementById('lavaCheckoutLink');
+  var lavaRecoveryLink = document.getElementById('lavaRecoveryLink');
+  lavaCheckoutLink.textContent = lavaText('Открыть оплату Lava.top в новой вкладке', 'Open Lava.top checkout in a new tab');
+  lavaRecoveryLink.textContent = lavaText('Проверить оплату Lava.top и получить код', 'Check your Lava.top payment and get the code');
+  var lavaOrders = {};
+
+  function showLavaRecovery() {
+    var statusUrl = lavaOrders[pack.id];
+    if (!statusUrl) {
+      try { statusUrl = localStorage.getItem('gf_lava_order_' + pack.id); } catch (_) {}
+    }
+    lavaCheckoutLink.hidden = true;
+    lavaRecoveryLink.hidden = !statusUrl;
+    if (statusUrl) {
+      var url = new URL(statusUrl, location.href);
+      if (url.origin === location.origin && url.pathname === '/grandfront/code/') {
+        lavaRecoveryLink.href = url.href;
+      } else {
+        lavaRecoveryLink.hidden = true;
+      }
+    }
+  }
+
+  function applyPaymentSettings(flags) {
+    lavaForm.hidden = flags.lava === false;
+    document.getElementById('yoomoneyBlock').hidden = flags.yoomoney === false;
+  }
+
+  fetch(LAVA_START.replace(/\/start$/, '/settings'))
+    .then(function (response) { return response.ok ? response.json() : {}; })
+    .then(applyPaymentSettings)
+    .catch(function () { applyPaymentSettings({}); });
   if (english) {
+    document.title = 'Grand Front — Buy expansions';
+    setText('.store-header h1', 'Expansions');
+    setText('.catalog h2', 'Bundle');
+    setText('.catalog .separate', 'Individual expansions');
+    document.querySelector('.catalog').setAttribute('aria-label', 'Product');
+    setText('.body h1', 'Grand Front · Unlock code');
+    setText('#activationTitle', 'How to activate your code');
+    setText('#compatibility', 'Codes work with the Google Play and RuStore versions and can be used on multiple devices.');
+    document.querySelector('footer').firstChild.textContent = 'Need help with your payment? Contact us on ';
+    setText('footer a', 'Grand Front Telegram');
+    PACKS.forEach(function (product) { Object.assign(product, product.en); });
     document.getElementById('lavaEmailLabel').textContent = 'Email for checkout';
     document.getElementById('lavaCurrencyLabel').textContent = 'Payment currency';
     document.getElementById('lavaHint').textContent = 'Lava.top will show the price at checkout.';
@@ -248,12 +395,18 @@
 
   function show(p) {
     pack = p;
+    showLavaRecovery();
     document.getElementById('hero').src = p.image;
     document.getElementById('title').textContent = p.title;
     document.getElementById('subtitle').textContent = p.subtitle;
     document.getElementById('about').textContent = p.about;
-    document.getElementById('howto').textContent = p.title;
-    button.textContent = 'Купить за ' + p.price + ' ₽';
+    document.getElementById('howto').textContent = p.bundle
+      ? english ? 'Open Barbarossa, Southern Front: 1941 and Leningrad 1941 in Campaigns and redeem the corresponding code for each.' : 'По очереди откройте «Барбаросса», «1941 · Юг» и «Ленинград 1941» в разделе «Кампании» и активируйте соответствующий код.'
+      : english ? 'Open Campaigns, choose ' + p.title + ' and enter the code under Unlock code.' : 'Откройте «Кампании», выберите «' + p.title + '» и введите код в разделе «Код разблокировки».';
+    document.getElementById('yoomoneyHint').textContent = p.bundle
+      ? lavaText('После оплаты на сайте ЮMoney откроется страница с тремя кодами.', 'After paying with YooMoney, the confirmation page shows three unlock codes.')
+      : lavaText('После оплаты на сайте ЮMoney откроется страница с кодом разблокировки.', 'After paying with YooMoney, the confirmation page shows your unlock code.');
+    button.textContent = lavaText('ЮMoney', 'YooMoney') + ' · ' + p.price + ' ₽';
     error.textContent = '';
     var cards = document.querySelectorAll('.pack');
     for (var i = 0; i < cards.length; i++) {
@@ -265,14 +418,11 @@
     try { history.replaceState(null, '', '?' + params); } catch (e) {}
   }
 
-  // Карточки выбора; ?pack=uk_africa в ссылке выбирает дополнение сразу.
-  // «Франция и Британия» (uk_1940) с 6.44.71 бесплатна по коду из Telegram
-  // и здесь не продаётся; старая ссылка ?pack=uk_1940 откроет первый пак.
   var picker = document.getElementById('packs');
   PACKS.forEach(function (p) {
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = 'pack';
+    b.className = p.bundle ? 'pack bundle' : 'pack';
     b.dataset.id = p.id;
     b.setAttribute('role', 'radio');
     var img = document.createElement('img');
@@ -285,14 +435,19 @@
     label.appendChild(price);
     b.appendChild(img);
     b.appendChild(label);
-    b.addEventListener('click', function () { show(p); });
-    picker.appendChild(b);
+    b.addEventListener('click', function () {
+      show(p);
+      if (window.matchMedia('(max-width: 800px)').matches) {
+        document.querySelector('.store-grid > .panel').scrollIntoView({block: 'start'});
+      }
+    });
+    (p.bundle ? document.getElementById('bundlePicker') : picker).appendChild(b);
   });
   var wanted = new URLSearchParams(location.search).get('pack');
   show(PACKS.filter(function (p) { return p.id === wanted; })[0] || PACKS[0]);
 
   var checkoutControls = [button, lavaButton, lavaSbp, lavaEmail, lavaCurrency]
-    .concat(Array.from(picker.querySelectorAll('button')));
+    .concat(Array.from(document.querySelectorAll('.catalog button')));
 
   function beginCheckout(selected) {
     if (activePayment) return false;
@@ -335,13 +490,13 @@
         }
         finishCheckout();
         error.textContent = body && body.error === 'not_for_sale'
-          ? 'Дополнение сейчас не продаётся.'
-          : 'Не удалось создать заказ. Попробуйте ещё раз.';
+          ? lavaText('Дополнение сейчас не продаётся.', 'This item is currently unavailable.')
+          : lavaText('Не удалось создать заказ. Попробуйте ещё раз.', 'Could not create the order. Try again.');
       })
       .catch(function () {
         finishCheckout();
         error.textContent =
-          'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.';
+          lavaText('Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.', 'Could not reach the server. Check your connection and try again.');
       });
   });
 
@@ -360,8 +515,14 @@
         })
       });
       var body = await response.json();
-      if (body.ok && body.payUrl) {
-        location.href = body.payUrl;
+      if (body.ok && body.payUrl && body.statusUrl) {
+        lavaOrders[pack.id] = body.statusUrl;
+        try { localStorage.setItem('gf_lava_order_' + pack.id, body.statusUrl); } catch (_) {}
+        showLavaRecovery();
+        finishCheckout();
+        lavaCheckoutLink.href = body.payUrl;
+        lavaCheckoutLink.hidden = false;
+        lavaCheckoutLink.focus();
         return;
       }
       lavaError.textContent = body.error === 'currency_unavailable'

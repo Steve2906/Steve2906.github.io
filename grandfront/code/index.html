@@ -161,6 +161,42 @@
     'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/order_status';
 
   var params = new URLSearchParams(location.search);
+  var languageParam = new URLSearchParams(location.search).get('lang');
+  var savedLanguage;
+  try { savedLanguage = sessionStorage.getItem('gf_web_language'); } catch (_) {}
+  var english = (languageParam || savedLanguage ||
+    (/^(ru|uk|be|kk|uz|tg|hy|az)\b/i.test(navigator.language) ? 'ru' : 'en')) === 'en';
+  document.documentElement.lang = english ? 'en' : 'ru';
+  try { sessionStorage.setItem('gf_web_language', english ? 'en' : 'ru'); } catch (_) {}
+  function setText(selector, text) {
+    document.querySelector(selector).textContent = text;
+  }
+  function tr(ru, en) { return english ? en : ru; }
+  var bundleCodes = false;
+  function copyCaption() {
+    return bundleCodes ? tr('Скопировать все коды', 'Copy all codes') : tr('Скопировать код', 'Copy code');
+  }
+  if (english) {
+    document.title = 'Grand Front — Unlock code';
+    setText('h1', 'Grand Front · Unlock code');
+    setText('#waiting .muted', 'This usually takes a few seconds. Keep this page open and your code will appear automatically.');
+    setText('#failed .muted', 'Your code is linked to your order and will be issued once the bank confirms payment.');
+    setText('#retryBtn', 'Check again');
+    document.querySelector('footer').firstChild.textContent = 'Need help with your payment? Contact us on ';
+    setText('footer a', 'Grand Front Telegram');
+  }
+  function showInstructions() {
+    setText('#done p:first-child', bundleCodes
+      ? tr('Оплата получена. Ваши коды разблокировки:', 'Payment received. Your unlock codes:')
+      : tr('Оплата получена. Ваш код разблокировки:', 'Payment received. Your unlock code:'));
+    setText('#copyBtn', copyCaption());
+    setText('#done li:nth-child(1)', bundleCodes
+      ? tr('Вернитесь в игру и откройте по очереди каждое дополнение из пакета.', 'Return to the game and open each expansion in the bundle.')
+      : tr('Вернитесь в игру, на экран нужного дополнения.', 'Return to the game and open the expansion.'));
+    setText('#done li:nth-child(2)', tr('Вставьте соответствующий код в поле «Код разблокировки».', 'Enter the matching code in the Unlock code field.'));
+    setText('#done li:nth-child(3)', tr('Нажмите «Активировать».', 'Select Activate.'));
+    setText('#done .muted', tr('Сохраните коды, чтобы восстановить доступ после переустановки игры или смены устройства.', 'Save your codes to restore access after reinstalling the game or switching devices.'));
+  }
   var isLava = params.get('provider') === 'lava';
   if (isLava) {
     STATUS_URL = 'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/lava-payment/status';
@@ -188,9 +224,27 @@
   }
 
   function showCode(code) {
+    showInstructions();
     codeValue.textContent = code;
     show('done');
     if (timer) clearTimeout(timer);
+  }
+
+  function showBundleCodes() {
+    var url = 'https://ouaulukabwhopgccnxuw.supabase.co/functions/v1/dlc-bundle/codes?'
+      + new URLSearchParams({ provider: isLava ? 'lava' : 'yoomoney', o: orderId });
+    return fetch(url).then(function (response) { return response.json(); })
+      .then(function (body) {
+        if (!body.ok || !body.codes || !Object.keys(body.codes).length) throw new Error('Pending bundle codes');
+        bundleCodes = true;
+        var names = english
+          ? {su_1941: 'Barbarossa', su_1941_south: 'Southern Front: 1941', su_leningrad: 'Leningrad 1941'}
+          : {su_1941: 'Барбаросса', su_1941_south: 'Юг 1941', su_leningrad: 'Ленинград 1941'};
+        showCode(Object.entries(body.codes).map(function (entry) {
+          return (names[entry[0]] || entry[0]) + ' · ' + entry[1];
+        }).join('\n'));
+        codeValue.style.whiteSpace = 'pre-line';
+      });
   }
 
   // Первую минуту спрашиваем часто, дальше реже: банк иногда подтверждает
@@ -209,39 +263,46 @@
       .then(function (r) { return r.json(); })
       .then(function (body) {
         if (!body || body.ok !== true) {
+          if (isLava && (!body || body.error !== 'unknown_order') && nextDelay()) {
+            timer = setTimeout(poll, nextDelay());
+            return;
+          }
           fail(body && body.error === 'unknown_order'
-            ? 'Заказ не найден. Проверьте ссылку из формы оплаты.'
-            : 'Не удалось проверить оплату.');
+            ? tr('Заказ не найден. Проверьте ссылку из формы оплаты.', 'Order not found. Check the link from checkout.')
+            : tr('Не удалось проверить оплату.', 'Could not check the payment.'));
           return;
+        }
+        if (body.status === 'paid' && /^bundle_/.test(body.packId || '')) {
+          return showBundleCodes();
         }
         if (body.status === 'paid' && body.code) {
           showCode(body.code);
           return;
         }
         if (isLava && body.status === 'failed') {
-          fail(params.get('lang') === 'en'
+          fail(english
             ? 'Lava.top reported that the payment failed.'
             : 'Lava.top сообщил, что оплата не прошла.');
           return;
         }
         if (body.status === 'underpaid') {
-          fail('Сумма платежа меньше стоимости дополнения. Напишите нам в Telegram — разберёмся.');
+          fail(tr('Сумма платежа меньше стоимости дополнения. Напишите нам в Telegram — разберёмся.', 'The payment is below the price of this item. Contact us on Telegram for help.'));
           return;
         }
         var delay = nextDelay();
         if (delay === 0) {
-          fail('Оплата пока не подтвердилась.');
+          fail(tr('Оплата пока не подтвердилась.', 'Payment has not been confirmed yet.'));
           return;
         }
         if (attempt > 6) {
-          waitingText.textContent = 'Ждём подтверждения от банка…';
+          waitingText.textContent = tr('Ждём подтверждения от банка…', 'Waiting for the bank to confirm payment…');
         }
         timer = setTimeout(poll, delay);
       })
       .catch(function () {
         var delay = nextDelay();
         if (delay === 0) {
-          fail('Нет связи с сервером. Проверьте интернет.');
+          fail(tr('Нет связи с сервером. Проверьте интернет.', 'Could not reach the server. Check your connection.'));
           return;
         }
         timer = setTimeout(poll, delay);
@@ -250,7 +311,7 @@
 
   document.getElementById('retryBtn').addEventListener('click', function () {
     attempt = 0;
-    waitingText.textContent = 'Проверяем оплату…';
+    waitingText.textContent = tr('Проверяем оплату…', 'Checking payment…');
     show('waiting');
     poll();
   });
@@ -259,12 +320,12 @@
     var btn = this;
     var text = codeValue.textContent;
     function ok() {
-      btn.textContent = 'Код скопирован';
-      setTimeout(function () { btn.textContent = 'Скопировать код'; }, 2000);
+      btn.textContent = tr('Код скопирован', 'Copied');
+      setTimeout(function () { btn.textContent = copyCaption(); }, 2000);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(ok, function () {
-        btn.textContent = 'Выделите код и скопируйте вручную';
+        btn.textContent = tr('Выделите код и скопируйте вручную', 'Select and copy the code manually');
       });
     } else {
       var range = document.createRange();
@@ -276,8 +337,9 @@
     }
   });
 
+  waitingText.textContent = tr('Проверяем оплату…', 'Checking payment…');
   if (!orderId) {
-    fail('В ссылке нет номера заказа. Откройте страницу по ссылке из формы оплаты.');
+    fail(tr('В ссылке нет номера заказа. Откройте страницу по ссылке из формы оплаты.', 'The link has no order number. Use the link from checkout.'));
   } else {
     poll();
   }
