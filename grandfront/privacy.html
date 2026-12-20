@@ -118,7 +118,7 @@
       </div>
       <p class="meta">Приложение: <strong>Grand Front</strong><br>
       Дата вступления в силу: 18 августа 2026 г.<br>
-      Последнее обновление: 15 октября 2026 г.</p>
+      Последнее обновление: 20 декабря 2026 г.</p>
     </header>
 
     <section>
@@ -221,6 +221,37 @@
         обращений.
       </p>
 
+      <h3>Онлайн-мультиплеер и чат в матче</h3>
+      <p>
+        Если вы заходите в режим онлайн-мультиплеера 1 на 1, регистрация, имя,
+        адрес электронной почты и номер телефона по-прежнему не требуются. Для
+        работы режима Приложение создаёт и хранит на устройстве случайный
+        секретный ключ игрока (на сервере хранится только его SHA-256 хеш), а
+        сервер присваивает случайный <strong>ID игрока</strong> для приглашения
+        соперника.
+      </p>
+      <p>Для проведения матчей на сервере Supabase обрабатываются:</p>
+      <ul>
+        <li>ID игрока, время последней активности, версия сборки Приложения и
+          настройки подбора (выбранный бюджет очков поддержки и список карт);</li>
+        <li>данные матча: выбранная расстановка, ходы и патчи состояния карты,
+          исход и потери сторон; промежуточные ходы удаляются после завершения
+          партии;</li>
+        <li>обезличенная диагностика сбоев соединения (день, страна по IP без
+          сохранения самого IP-адреса, регион устройства, версия сборки, этап и
+          код ошибки);</li>
+        <li><strong>сообщения чата в матче</strong> (до 300 символов): доступны
+          только двум участникам текущей партии, привязаны к номеру стороны в
+          матче и автоматически удаляются вместе с записью матча
+          (<code>ON DELETE CASCADE</code>).</li>
+      </ul>
+      <p>
+        Данные мультиплеера и сообщения чата передаются по защищённому
+        соединению (HTTPS), не продаются, не передаются рекламным сетям и
+        используются исключительно для работы сетевых партий. Не публикуйте в
+        чате личные данные (имя, телефон, почту, платёжные сведения).
+      </p>
+
       <h3>Отчёты о сбоях</h3>
       <p>
         Если Приложение аварийно завершается или в нём происходит ошибка, отчёт о
@@ -271,6 +302,13 @@
         локальные данные, как правило, удаляются операционной системой.
       </p>
       <p>
+        Данные мультиплеера и временные сообщения чата хранятся в базе
+        Supabase только на время работы сетевой партии и последующего просмотра
+        результатов/повтора; сообщения чата автоматически удаляются при удалении
+        матча. Чтобы сбросить локальный ключ мультиплеера, достаточно удалить
+        Приложение или очистить его данные.
+      </p>
+      <p>
         Обезличенная статистика хранится на сервере не дольше, чем нужна для
         анализа, и не позволяет определить, кому она принадлежит.
       </p>
@@ -319,7 +357,7 @@
       </div>
       <p class="meta">App: <strong>Grand Front</strong><br>
       Effective date: 18 August 2026<br>
-      Last updated: 15 October 2026</p>
+      Last updated: 20 December 2026</p>
     </header>
 
     <section>
@@ -419,6 +457,36 @@
         requests.
       </p>
 
+      <h3>Online multiplayer and in-match chat</h3>
+      <p>
+        When you use the 1v1 online multiplayer mode, registration, your name,
+        email address and phone number are still not required. The App creates
+        and stores a random secret player key on your device (only its SHA-256
+        hash is kept on the server), and the server assigns a random
+        <strong>player ID</strong> you can share to invite an opponent.
+      </p>
+      <p>To run online matches, the Supabase server processes:</p>
+      <ul>
+        <li>the player ID, last-seen timestamp, App build version and
+          matchmaking preferences (selected support-point budget and map list);</li>
+        <li>match data: deployment draft, turns and map-state patches, outcome
+          and losses; intermediate turn patches are deleted when the match
+          ends;</li>
+        <li>anonymous connection diagnostics (day, country determined from IP
+          without storing the IP address itself, device region, build version,
+          stage and error code);</li>
+        <li><strong>in-match chat messages</strong> (up to 300 characters):
+          visible only to the two players in the current match, linked only to
+          the player’s seat in that match and automatically deleted together with
+          the match record (<code>ON DELETE CASCADE</code>).</li>
+      </ul>
+      <p>
+        Multiplayer data and chat messages are sent over a secure connection
+        (HTTPS), are not sold, are not shared with advertising networks and are
+        used solely to operate online matches. Please do not share personal
+        information (name, phone number, email or payment details) in match chat.
+      </p>
+
       <h3>Crash reports</h3>
       <p>
         If the App crashes or an error occurs in it, a crash report is sent to
@@ -466,6 +534,12 @@
         resetting progress in the game, where available) or uninstall the App. When
         the App is uninstalled, the operating system normally deletes its local
         data.
+      </p>
+      <p>
+        Multiplayer data and ephemeral chat messages are kept in Supabase only
+        for the duration of the online match and post-match results/replay; chat
+        messages are automatically deleted when the match record is removed. To
+        reset your local multiplayer key, uninstall the App or clear its data.
       </p>
       <p>
         Anonymous statistics are kept on the server no longer than needed for
